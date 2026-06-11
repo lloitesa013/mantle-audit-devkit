@@ -13,6 +13,9 @@ module.exports = {
     version: "0.8.24",
     settings: { optimizer: { enabled: true, runs: 200 } },
   },
+  // Hardhat (mocha) proof tests live here; the TS unit tests under test/ run
+  // separately via `npm test` (node:test) and must not be picked up by mocha.
+  paths: { tests: "test-proofs" },
   networks: {
     hardhat: {
       // Set MANTLE_FORK=1 to measure against a Mantle Sepolia fork.

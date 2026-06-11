@@ -37,4 +37,45 @@ contract StoragePackingHarness {
     function writePacked() external {
         p = Packed({ amount: 1e18, owner: msg.sender, unlockAt: uint64(block.timestamp), tier: 1, active: true });
     }
+
+    /* --- Mantle's real ERC-8004 ValidationStatus struct (audited live) --- */
+    // As declared in mantlenetworkio/erc-8004-contracts ValidationRegistryUpgradeable.sol
+    // (7 slots): the auditor flags it; here we measure the packing it recommends.
+    struct ValidationStatusOriginal {
+        address validatorAddress; // 20  slot0
+        uint256 agentId;          // 32  slot1
+        uint8 response;           // 1   slot2
+        bytes32 responseHash;     // 32  slot3
+        string tag;               // dyn slot4 (pointer)
+        uint256 lastUpdate;       // 32  slot5
+        bool hasResponse;         // 1   slot6  → 7 slots
+    }
+
+    // Reorder so address+uint8+bool share one slot and uint256s/bytes32 follow → 5 slots.
+    struct ValidationStatusPacked {
+        uint256 agentId;          // slot0
+        bytes32 responseHash;     // slot1
+        uint256 lastUpdate;       // slot2
+        address validatorAddress; // slot3 (20)
+        uint8 response;           // slot3 (21)
+        bool hasResponse;         // slot3 (22)
+        string tag;               // slot4 (pointer)  → 5 slots
+    }
+
+    ValidationStatusOriginal private vo;
+    ValidationStatusPacked private vp;
+
+    function writeValidationOriginal() external {
+        vo = ValidationStatusOriginal({
+            validatorAddress: msg.sender, agentId: 1, response: 50,
+            responseHash: keccak256("x"), tag: "ok", lastUpdate: block.timestamp, hasResponse: true
+        });
+    }
+
+    function writeValidationPacked() external {
+        vp = ValidationStatusPacked({
+            agentId: 1, responseHash: keccak256("x"), lastUpdate: block.timestamp,
+            validatorAddress: msg.sender, response: 50, hasResponse: true, tag: "ok"
+        });
+    }
 }

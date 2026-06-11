@@ -77,8 +77,9 @@ export const checkTransferSend: Check = (ctx) =>
         "(tokenRatio-based pricing). Fixed-stipend assumptions are even less safe than on L1. " +
         "Use call{value: ...}(\"\") with a reentrancy guard.",
       proof:
-        "Deploy a recipient with a receive() that writes one storage slot; " +
-        ".transfer() to it reverts while call{value:}() succeeds. (test/gas-stipend.test.cjs)",
+        "Executable: `npm run test:proofs` deploys a recipient whose receive() " +
+        "writes a storage slot; .transfer() to it reverts (out of the 2300 stipend) " +
+        "while call{value:}() succeeds. (test-proofs/gas-stipend.test.cjs)",
     };
   });
 
@@ -254,8 +255,8 @@ export const checkStoragePacking: Check = (ctx) => {
         snippet: `struct ${name} { … ${sizes.length} fields … }`,
         message:
           `Reordering fields packs ${name} into ${opt} storage slot(s) instead of ${seq}. ` +
-          `Each saved cold slot is one fewer SSTORE (~22,100 gas) on first write per instance — ` +
-          `the exact saving is measured, not estimated (see gas evidence).`,
+          `Each saved cold slot is one fewer SSTORE (~22,100 gas) on first write per instance. ` +
+          `Run \`npm run gas\` to attach the exact measured before/after for this struct.`,
         mantleNote:
           "Storage writes are part of the L2 execution fee on Mantle; for high-volume " +
           "consumer dApps (the hackathon's target workload) packed structs compound savings.",
@@ -501,8 +502,10 @@ export const checkConstantCandidate: Check = (ctx) => {
 interface StateVarDecl { name: string; decl: string; line: number }
 
 function topLevelRegions(source: string): string {
-  // crude: blank out function bodies so state-var scan ignores locals
-  let out = source;
+  // Blank function bodies (locals) AND struct bodies (struct fields are not
+  // contract state variables — important for ERC-7201 namespaced-storage
+  // contracts where most "vars" live inside structs).
+  let out = source.replace(/struct\s+\w+\s*\{[^}]*\}/g, "struct _ {}");
   for (const fn of extractFunctions(source)) {
     out = out.split(fn.body).join(" ".repeat(Math.min(fn.body.length, 1)));
   }

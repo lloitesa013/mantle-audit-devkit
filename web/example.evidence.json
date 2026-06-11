@@ -3,13 +3,13 @@
   "product": "Mantle Audit DevKit",
   "track": "5",
   "target_contract": "LaunchpadVault.sol",
-  "created_at": "2026-06-11T12:13:10.149Z",
+  "created_at": "2026-06-11T12:55:36.882Z",
   "summary_counts": {
     "verified": 7,
     "advisory": 1,
     "high": 3,
     "gas_findings": 2,
-    "total_gas_saved": 22152
+    "total_gas_saved": 22174
   },
   "findings": {
     "verified": [
@@ -21,14 +21,14 @@
         "category": "gas",
         "line": 11,
         "snippet": "struct Position { … 5 fields … }",
-        "message": "Reordering fields packs Position into 2 storage slot(s) instead of 3. Each saved cold slot is one fewer SSTORE (~22,100 gas) on first write per instance — the exact saving is measured, not estimated (see gas evidence).",
+        "message": "Reordering fields packs Position into 2 storage slot(s) instead of 3. Each saved cold slot is one fewer SSTORE (~22,100 gas) on first write per instance. Run `npm run gas` to attach the exact measured before/after for this struct.",
         "mantleNote": "Storage writes are part of the L2 execution fee on Mantle; for high-volume consumer dApps (the hackathon's target workload) packed structs compound savings.",
         "gasEstimateKey": "storage-packing:Position",
         "proof": "Measured: Hardhat deploys original vs. packed harness and records SSTORE gas (npm run gas). Slot layout is also deterministic from Solidity packing rules.",
         "gas": {
-          "before": 87784,
+          "before": 87806,
           "after": 65632,
-          "saved": 22152,
+          "saved": 22174,
           "unit": "gas",
           "method": "Hardhat tx gasUsed on StoragePackingHarness.writeUnpacked vs writePacked"
         }
@@ -67,7 +67,7 @@
         "snippet": "treasury.transfer(address(this).balance);",
         "message": "Native-token transfer via .transfer()/.send() forwards a fixed 2300 gas. Recipient contracts with non-trivial receive() will revert.",
         "mantleNote": "On Mantle the native token is MNT and the gas schedule differs from L1 Ethereum (tokenRatio-based pricing). Fixed-stipend assumptions are even less safe than on L1. Use call{value: ...}(\"\") with a reentrancy guard.",
-        "proof": "Deploy a recipient with a receive() that writes one storage slot; .transfer() to it reverts while call{value:}() succeeds. (test/gas-stipend.test.cjs)"
+        "proof": "Executable: `npm run test:proofs` deploys a recipient whose receive() writes a storage slot; .transfer() to it reverts (out of the 2300 stipend) while call{value:}() succeeds. (test-proofs/gas-stipend.test.cjs)"
       },
       {
         "checkId": "mantle-003-block-number-clock",
@@ -125,9 +125,9 @@
     {
       "key": "storage-packing:Position",
       "label": "Position struct: unpacked (3 slots) vs packed (2 slots) first write",
-      "before": 87784,
+      "before": 87806,
       "after": 65632,
-      "saved": 22152,
+      "saved": 22174,
       "unit": "gas",
       "method": "Hardhat tx gasUsed on StoragePackingHarness.writeUnpacked vs writePacked"
     }
@@ -139,8 +139,8 @@
     "region": "ap-singapore",
     "model": "hunyuan-lite",
     "invocation_id": "local-deterministic-proof",
-    "summary": "Audit of LaunchpadVault.sol: 7 verified finding(s) (3 high-severity) and 1 advisory note(s) across 7 Mantle-specific checks. Measured gas savings across optimization findings total 22,152 gas. This summary is a cloud summarization layer; the verified findings and measured gas are the source of truth, not this text.",
-    "evidence_hash": "906a0413d7c94e501bafcc3a933cb370e23c6416672617ccfae0895c8ab6dacf",
+    "summary": "Audit of LaunchpadVault.sol: 7 verified finding(s) (3 high-severity) and 1 advisory note(s) across 7 Mantle-specific checks. Measured gas savings across optimization findings total 22,174 gas. This summary is a cloud summarization layer; the verified findings and measured gas are the source of truth, not this text.",
+    "evidence_hash": "0ed6c0acf69ae5ec8ef40cc7813a5cf5f4e2dfe9a269be53a8f66ccb50b4a75e",
     "integration_notes": {
       "requires_gpu": false,
       "endpoint": "https://api.hunyuan.cloud.tencent.com/v1/chat/completions",
@@ -169,5 +169,5 @@
     ],
     "hex_private_key_pattern": "[REDACTED]"
   },
-  "packet_hash": "bb65042e0fd403fb16a929fa05feaf819da442cd71e126b211f53f2cfc40c34c"
+  "packet_hash": "eb572b2554a81ce8deaea7f4f233557c18b17572fba1bbe5e4687ff93d38ba2f"
 }

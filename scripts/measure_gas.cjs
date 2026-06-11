@@ -40,6 +40,19 @@ async function main() {
     method: "Hardhat tx gasUsed on StoragePackingHarness.writeUnpacked vs writePacked",
   });
 
+  // 1b) real Mantle ERC-8004 ValidationStatus struct: 7 slots vs 5 slots
+  const voBefore = await txGas(packing, "writeValidationOriginal");
+  const voAfter = await txGas(packing, "writeValidationPacked");
+  results.push({
+    key: "storage-packing:ValidationStatus",
+    label: "Mantle ERC-8004 ValidationStatus: 7 slots vs 5 slots first write",
+    before: voBefore,
+    after: voAfter,
+    saved: voBefore - voAfter,
+    unit: "gas",
+    method: "Hardhat tx gasUsed on StoragePackingHarness.writeValidationOriginal vs writeValidationPacked",
+  });
+
   // 2) loop storage-read caching + unchecked increment
   const Loop = await hre.ethers.getContractFactory("LoopCacheHarness");
   const loop = await Loop.deploy();

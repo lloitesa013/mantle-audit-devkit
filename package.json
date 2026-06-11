@@ -15,6 +15,7 @@
     "compile": "hardhat compile",
     "publish:mantle": "node scripts/deploy_and_publish.mjs",
     "test": "node --import tsx --test test/*.test.ts",
+    "test:proofs": "hardhat test",
     "typecheck": "tsc --noEmit"
   },
   "license": "MIT",

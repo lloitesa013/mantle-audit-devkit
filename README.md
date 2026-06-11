@@ -60,6 +60,16 @@ EigenDA data-fee, AA-first ecosystem, L2 block cadence).
   verified findings.
 - `sample/BatchDistributor.sol` — gas-focused. Fires `mantle-008` through
   `mantle-012`.
+- `sample/IdentityRegistryUpgradeable.sol`, `ReputationRegistryUpgradeable.sol`,
+  `ValidationRegistryUpgradeable.sol` — **Mantle's own official ERC-8004
+  registries** (the agent-identity layer this very hackathon runs on), pulled
+  verbatim from [`mantlenetworkio/erc-8004-contracts`](https://github.com/mantlenetworkio/erc-8004-contracts).
+
+> **Audited in the wild:** running the DevKit on Mantle's real ERC-8004 contracts
+> finds a **measured 44,230-gas** storage-packing win in `ValidationStatus`
+> (7 → 5 slots) and **zero hallucinated vulnerabilities**. See
+> [docs/REAL_CONTRACT_AUDIT.md](docs/REAL_CONTRACT_AUDIT.md). That's the whole
+> thesis on real ecosystem code: real findings, no false alarms.
 
 ---
 
