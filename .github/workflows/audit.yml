@@ -1,0 +1,25 @@
+name: mantle-proof-audit
+on:
+  pull_request:
+    paths: ["**/*.sol"]
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Audit changed contracts
+        run: |
+          set -e
+          FAIL=0
+          for f in $(git diff --name-only origin/${{ github.base_ref }} -- '*.sol'); do
+            echo "::group::audit $f"
+            npx tsx src/cli.ts audit "$f" --out reports || FAIL=1
+            echo "::endgroup::"
+          done
+          exit $FAIL
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: audit-reports, path: reports/ }

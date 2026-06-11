@@ -1,0 +1,22 @@
+{
+  "name": "mantle-proof-auditor",
+  "version": "0.1.0",
+  "description": "Mantle-specific contract audit assistant with proof-carrying findings: every claim is either deterministically verified or honestly labeled advisory.",
+  "type": "module",
+  "bin": {
+    "mpa": "src/cli.ts"
+  },
+  "scripts": {
+    "audit": "tsx src/cli.ts audit",
+    "demo": "tsx src/cli.ts audit sample/LaunchpadVault.sol",
+    "test": "hardhat test",
+    "compile": "hardhat compile"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "hardhat": "^2.22.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}
