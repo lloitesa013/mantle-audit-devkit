@@ -1,25 +1,78 @@
 name: mantle-proof-audit
+
 on:
   pull_request:
-    paths: ["**/*.sol"]
+    paths:
+      - "**/*.sol"
+
 jobs:
   audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: npm ci
-      - name: Audit changed contracts
+      - name: Checkout (full history for diff)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Prepare reports directory
+        run: mkdir -p reports
+
+      # Best-effort: measure REAL before/after gas (writes reports/gas.json).
+      # The CLI auto-attaches reports/gas.json to gas findings. If the Hardhat
+      # harness can't run in CI we continue — the audit still runs without it.
+      - name: Measure gas (best-effort)
+        continue-on-error: true
+        run: npm run gas
+
+      - name: Audit changed Solidity contracts
+        id: audit
         run: |
-          set -e
+          set -uo pipefail
+          BASE="origin/${{ github.base_ref }}"
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}" || true
+
+          CHANGED=$(git diff --name-only "$BASE"...HEAD -- '*.sol' || true)
+          if [ -z "$CHANGED" ]; then
+            echo "No changed .sol files detected against $BASE."
+            exit 0
+          fi
+
           FAIL=0
-          for f in $(git diff --name-only origin/${{ github.base_ref }} -- '*.sol'); do
+          echo "Changed Solidity files:"
+          echo "$CHANGED"
+          for f in $CHANGED; do
+            [ -f "$f" ] || { echo "skip (deleted): $f"; continue; }
             echo "::group::audit $f"
-            npx tsx src/cli.ts audit "$f" --out reports || FAIL=1
+            # --seal writes reports/<stem>.evidence.json (+ .audit.md/.audit.json);
+            # the CLI auto-loads reports/gas.json for measured gas.
+            # CLI exits non-zero when it finds a VERIFIED HIGH finding.
+            if ! npx tsx src/cli.ts audit "$f" --seal --out reports; then
+              echo "::error file=$f::verified high-severity finding (or auditor error) in $f"
+              FAIL=1
+            fi
             echo "::endgroup::"
           done
-          exit $FAIL
-      - uses: actions/upload-artifact@v4
+
+          echo "fail=$FAIL" >> "$GITHUB_OUTPUT"
+
+      - name: Upload audit reports
         if: always()
-        with: { name: audit-reports, path: reports/ }
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-reports
+          path: reports/
+          if-no-files-found: warn
+
+      - name: Fail on verified high-severity findings
+        if: always() && steps.audit.outputs.fail == '1'
+        run: |
+          echo "Auditor exited non-zero on a verified high-severity finding."
+          exit 1

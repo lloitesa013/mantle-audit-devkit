@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mantle Audit DevKit — Evidence Viewer</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #131823; --line: #232a39; --txt: #e6e9ef;
+    --muted: #8b93a7; --green: #4ade80; --amber: #fbbf24; --red: #f87171;
+    --accent: #5eead4; --chip: #1b2230;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--txt);
+    font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 22px 28px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: .2px; }
+  .tag { font-size: 11px; color: var(--accent); border: 1px solid var(--line);
+    padding: 2px 8px; border-radius: 999px; background: var(--chip); }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 28px 64px; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px; margin: 18px 0 26px; }
+  .stat { background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px 16px; }
+  .stat .n { font-size: 26px; font-weight: 700; }
+  .stat .l { color: var(--muted); font-size: 12px; }
+  .stat.green .n { color: var(--green); } .stat.amber .n { color: var(--amber); }
+  .stat.red .n { color: var(--red); } .stat.accent .n { color: var(--accent); }
+  .panel { background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 18px 20px; margin: 16px 0; }
+  .panel h2 { font-size: 14px; margin: 0 0 12px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: .8px; }
+  .verify { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .verify .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  .verify.ok .dot { background: var(--green); } .verify.bad .dot { background: var(--red); }
+  code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; }
+  .hash { color: var(--accent); word-break: break-all; }
+  a { color: var(--accent); }
+  .find { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+  .find .h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .sev { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 6px; text-transform: uppercase; }
+  .sev.high { background: #3b1418; color: var(--red); } .sev.medium { background: #3a2c12; color: var(--amber); }
+  .sev.low { background: #14302a; color: var(--green); } .sev.info { background: #1b2230; color: var(--muted); }
+  .cid { color: var(--muted); }
+  .gas { margin-top: 8px; font-size: 12px; }
+  .gas b { color: var(--green); }
+  .msg { margin: 8px 0 0; color: var(--txt); } .note { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 8px; }
+  .tab { cursor: pointer; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--chip); color: var(--muted); font-size: 12px; }
+  .tab.active { color: var(--txt); border-color: var(--accent); }
+  .gastable { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .gastable th, .gastable td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .gastable .save { color: var(--green); font-weight: 700; }
+  .loader { color: var(--muted); }
+  .nonclaim { color: var(--muted); font-size: 12px; margin: 4px 0; }
+  input[type=file] { color: var(--muted); font-size: 12px; }
+  .summary { font-style: italic; color: var(--txt); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Mantle Audit DevKit</h1>
+  <span class="tag">proof-carrying audit · Track 5</span>
+  <span style="flex:1"></span>
+  <input type="file" id="file" accept="application/json" />
+</header>
+<main id="app">
+  <p class="loader">Loading <code>reports/LaunchpadVault.evidence.json</code>… or choose a packet file above.</p>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

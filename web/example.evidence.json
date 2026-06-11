@@ -1,0 +1,173 @@
+{
+  "schema": "mantle_audit_evidence_packet_v1",
+  "product": "Mantle Audit DevKit",
+  "track": "5",
+  "target_contract": "LaunchpadVault.sol",
+  "created_at": "2026-06-11T12:13:10.149Z",
+  "summary_counts": {
+    "verified": 7,
+    "advisory": 1,
+    "high": 3,
+    "gas_findings": 2,
+    "total_gas_saved": 22152
+  },
+  "findings": {
+    "verified": [
+      {
+        "checkId": "mantle-007-storage-packing",
+        "title": "struct Position: 3 slots declared, 2 possible (save 1)",
+        "severity": "low",
+        "kind": "verified",
+        "category": "gas",
+        "line": 11,
+        "snippet": "struct Position { … 5 fields … }",
+        "message": "Reordering fields packs Position into 2 storage slot(s) instead of 3. Each saved cold slot is one fewer SSTORE (~22,100 gas) on first write per instance — the exact saving is measured, not estimated (see gas evidence).",
+        "mantleNote": "Storage writes are part of the L2 execution fee on Mantle; for high-volume consumer dApps (the hackathon's target workload) packed structs compound savings.",
+        "gasEstimateKey": "storage-packing:Position",
+        "proof": "Measured: Hardhat deploys original vs. packed harness and records SSTORE gas (npm run gas). Slot layout is also deterministic from Solidity packing rules.",
+        "gas": {
+          "before": 87784,
+          "after": 65632,
+          "saved": 22152,
+          "unit": "gas",
+          "method": "Hardhat tx gasUsed on StoragePackingHarness.writeUnpacked vs writePacked"
+        }
+      },
+      {
+        "checkId": "mantle-005-native-mnt",
+        "title": "msg.value compared against an `ether`-denominated literal",
+        "severity": "medium",
+        "kind": "verified",
+        "category": "security",
+        "line": 30,
+        "snippet": "require(msg.value == 0.05 ether, \"price: 0.05\");",
+        "message": "A fixed `N ether` literal is compared against msg.value, implying a price denominated in the native token.",
+        "mantleNote": "On Mantle, msg.value is MNT, not ETH. `1 ether` is just 1e18 wei of MNT — an ETH-priced mint/fee ported unchanged is mispriced by the MNT/ETH ratio. Price in USD via an oracle, or document MNT denomination explicitly.",
+        "proof": "Static: native token on Mantle is MNT (chain config). Price impact = ETH/MNT ratio."
+      },
+      {
+        "checkId": "mantle-002-tx-origin",
+        "title": "tx.origin used (authentication bypass / AA incompatibility)",
+        "severity": "high",
+        "kind": "verified",
+        "category": "security",
+        "line": 36,
+        "snippet": "require(tx.origin == treasury, \"not admin\");",
+        "message": "tx.origin authentication is phishable and breaks under account abstraction.",
+        "mantleNote": "Agentic wallets and smart accounts (exactly what the Mantle AI ecosystem promotes) never have tx.origin == msg.sender. This check exists because AI-agent-driven contracts are first-class citizens on Mantle.",
+        "proof": "Static: any contract calling through an intermediary makes tx.origin != msg.sender."
+      },
+      {
+        "checkId": "mantle-001-gas-stipend",
+        "title": "transfer()/send() relies on the 2300 gas stipend",
+        "severity": "high",
+        "kind": "verified",
+        "category": "security",
+        "line": 38,
+        "snippet": "treasury.transfer(address(this).balance);",
+        "message": "Native-token transfer via .transfer()/.send() forwards a fixed 2300 gas. Recipient contracts with non-trivial receive() will revert.",
+        "mantleNote": "On Mantle the native token is MNT and the gas schedule differs from L1 Ethereum (tokenRatio-based pricing). Fixed-stipend assumptions are even less safe than on L1. Use call{value: ...}(\"\") with a reentrancy guard.",
+        "proof": "Deploy a recipient with a receive() that writes one storage slot; .transfer() to it reverts while call{value:}() succeeds. (test/gas-stipend.test.cjs)"
+      },
+      {
+        "checkId": "mantle-003-block-number-clock",
+        "title": "block.number used in time arithmetic",
+        "severity": "medium",
+        "kind": "verified",
+        "category": "security",
+        "line": 43,
+        "snippet": "return block.number > launchBlock + 50400; // \"7 days\" of L1 blocks",
+        "message": "Block height is used as a proxy for elapsed time.",
+        "mantleNote": "Mantle L2 block cadence is not Ethereum's ~12s and may change with network upgrades. Durations derived from block counts silently shift. Use block.timestamp.",
+        "proof": "Static: L2 block time != L1 block time is a documented Mantle property."
+      },
+      {
+        "checkId": "mantle-002-tx-origin",
+        "title": "tx.origin used (authentication bypass / AA incompatibility)",
+        "severity": "high",
+        "kind": "verified",
+        "category": "security",
+        "line": 62,
+        "snippet": "require(tx.origin == treasury, \"not admin\");",
+        "message": "tx.origin authentication is phishable and breaks under account abstraction.",
+        "mantleNote": "Agentic wallets and smart accounts (exactly what the Mantle AI ecosystem promotes) never have tx.origin == msg.sender. This check exists because AI-agent-driven contracts are first-class citizens on Mantle.",
+        "proof": "Static: any contract calling through an intermediary makes tx.origin != msg.sender."
+      },
+      {
+        "checkId": "mantle-004-selfdestruct",
+        "title": "selfdestruct is deprecated and semantics-shifted",
+        "severity": "medium",
+        "kind": "verified",
+        "category": "security",
+        "line": 63,
+        "snippet": "selfdestruct(treasury);",
+        "message": "Post-Dencun, selfdestruct no longer clears code except same-tx creation.",
+        "mantleNote": "Mantle tracks upstream EVM changes; relying on selfdestruct for upgrades or refunds is broken on current Mantle EVM versions.",
+        "proof": "Static: EIP-6780 behavior, verifiable on a Mantle fork."
+      }
+    ],
+    "advisory": [
+      {
+        "checkId": "mantle-006-calldata-da",
+        "title": "function registerProject carries heavy calldata (8 params, 3 dynamic)",
+        "severity": "low",
+        "kind": "advisory",
+        "category": "gas",
+        "line": 47,
+        "snippet": "function registerProject(string calldata name,\n        string calldata description,\n        string callda…)",
+        "message": "Large calldata payloads inflate the per-tx data fee.",
+        "mantleNote": "Mantle's tx cost = L2 execution + DA/rollup data component (EigenDA). The data component scales with calldata bytes, so packing structs, using bytes32 over string, and uint96/uint128 packing directly cuts user fees.",
+        "proof": "Measure: estimateGas + Mantle gas oracle on a fork for original vs packed signature (scaffold in test/calldata-fee.test.cjs)."
+      }
+    ]
+  },
+  "gas_results": [
+    {
+      "key": "storage-packing:Position",
+      "label": "Position struct: unpacked (3 slots) vs packed (2 slots) first write",
+      "before": 87784,
+      "after": 65632,
+      "saved": 22152,
+      "unit": "gas",
+      "method": "Hardhat tx gasUsed on StoragePackingHarness.writeUnpacked vs writePacked"
+    }
+  ],
+  "tencent_proof": {
+    "schema": "mantle_audit_tencent_proof_v1",
+    "mode": "deterministic_adapter",
+    "service": "hunyuan-openai-compatible",
+    "region": "ap-singapore",
+    "model": "hunyuan-lite",
+    "invocation_id": "local-deterministic-proof",
+    "summary": "Audit of LaunchpadVault.sol: 7 verified finding(s) (3 high-severity) and 1 advisory note(s) across 7 Mantle-specific checks. Measured gas savings across optimization findings total 22,152 gas. This summary is a cloud summarization layer; the verified findings and measured gas are the source of truth, not this text.",
+    "evidence_hash": "906a0413d7c94e501bafcc3a933cb370e23c6416672617ccfae0895c8ab6dacf",
+    "integration_notes": {
+      "requires_gpu": false,
+      "endpoint": "https://api.hunyuan.cloud.tencent.com/v1/chat/completions",
+      "live_upgrade_path": "Set HUNYUAN_API_KEY to replace the deterministic summary with a live Hunyuan call.",
+      "source_of_truth": "verified findings + measured gas, not this summary"
+    }
+  },
+  "non_claims": [
+    "This is an automated static + gas analysis, NOT a substitute for a full manual security audit.",
+    "Advisory findings are heuristics that require human review; they are not confirmed vulnerabilities.",
+    "Gas figures are measured on a Hardhat harness; real Mantle costs also include the EigenDA data-fee component.",
+    "Absence of findings does not imply the contract is safe."
+  ],
+  "redaction": {
+    "mode": "recursive_key_and_pattern_redaction",
+    "sensitive_key_parts": [
+      "api_key",
+      "apikey",
+      "auth",
+      "mnemonic",
+      "password",
+      "private",
+      "secret",
+      "seed",
+      "token"
+    ],
+    "hex_private_key_pattern": "[REDACTED]"
+  },
+  "packet_hash": "bb65042e0fd403fb16a929fa05feaf819da442cd71e126b211f53f2cfc40c34c"
+}

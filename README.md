@@ -1,48 +1,215 @@
-# Mantle Proof-Carrying Auditor (mpa)
+# Mantle Audit DevKit
 
-**Track 5 — AI DevTools (Mantle Turing Test Hackathon 2026)**
+**An evidence layer for AI contract audits on Mantle.** Every finding is
+proof-carrying — either **VERIFIED** (deterministic, exact line, measured
+before/after gas) or **ADVISORY** (an honest heuristic) — sealed into a
+tamper-evident evidence packet whose SHA-256 is published on Mantle. Anyone can
+recompute the hash and match the on-chain `EvidencePublished` event.
 
-A Mantle-specific contract audit assistant whose findings **carry their own
-proof**. Every output is one of exactly two things:
+> Track 5 — AI DevTools (Tencent Cloud sponsor) · Mantle Turing Test Hackathon 2026
 
-- **VERIFIED** — the pattern is deterministically present, with the exact
-  line, and a stated verification method (static rule or runnable gas test)
-- **ADVISORY** — a heuristic, *honestly labeled*, never presented as a
-  confirmed vulnerability
+AI audit tools are everywhere and they all have the same problem: they
+hallucinate, and you can't tell a real finding from an invented one. The Mantle
+Audit DevKit fixes the trust gap. It doesn't ask you to believe the model — it
+hands you a proof for every line.
 
-No hallucinated CVEs, no LLM-invented findings in the report path.
+---
 
-## Why Mantle-specific
+## Why this isn't just another AI audit wrapper
 
-Generic linters miss the things that actually bite teams porting contracts to
-Mantle:
+We don't compete with the existing toolchain — we **sit on top of it as an
+evidence + proof layer**.
 
-| Check | What it catches |
-|---|---|
-| `mantle-001` | `.transfer()/.send()` 2300-gas stipend (MNT gas schedule ≠ L1) |
-| `mantle-002` | `tx.origin` auth — breaks smart accounts & **AI agent wallets** |
-| `mantle-003` | `block.number` as a clock (L2 cadence ≠ 12s) |
-| `mantle-004` | `selfdestruct` semantics drift |
-| `mantle-005` | **ETH-denominated `msg.value` prices — on Mantle msg.value is MNT** |
-| `mantle-006` | heavy calldata → Mantle DA/rollup fee component (EigenDA) |
-| `mantle-007` | struct storage packing — computes slots declared vs. optimal |
+| Tool | What it does | What we add |
+|---|---|---|
+| **Slither** | Static analysis / detectors | We ingest the same static signal but split it into *verified* vs *advisory* and attach Mantle-specific reasoning per finding |
+| **Foundry / Hardhat** | Compile, test, measure gas | We **consume** real Hardhat gas measurements (`npm run gas`) and bind them to findings as before/after evidence — not estimates |
+| **Tenderly** | Simulation & debugging | We turn a result into a *sealed, hashable artifact* anyone can independently re-verify |
+| **OZ Defender** | CI / monitoring / admin | We drop into CI as a gate (fail PRs on verified-high) and anchor each audit's hash on-chain |
+
+The deliverable here is not "another model that finds bugs." It is the **proof
+envelope** around an audit: deterministic findings, measured gas, a clearly-
+labeled AI summary, and an on-chain hash that ties them together. That envelope
+is what's missing from every AI audit product today.
+
+---
+
+## The 12 Mantle-specific checks
+
+Each check knows *why it matters on Mantle specifically* (MNT gas schedule,
+EigenDA data-fee, AA-first ecosystem, L2 block cadence).
+
+| Check | Severity / kind | One-liner |
+|---|---|---|
+| `mantle-001` | high · verified | `.transfer()/.send()` relies on the fixed 2300-gas stipend |
+| `mantle-002` | high · verified | `tx.origin` auth — breaks smart accounts & AI-agent wallets (AA) |
+| `mantle-003` | medium · verified | `block.number` used as a clock (L2 cadence ≠ 12s) |
+| `mantle-004` | medium · verified | `selfdestruct` semantics shifted post-Dencun (EIP-6780) |
+| `mantle-005` | medium · verified | `msg.value == N ether` mispriced — on Mantle `msg.value` is **MNT**, not ETH |
+| `mantle-006` | low · advisory | heavy calldata inflates the Mantle DA / rollup data fee (EigenDA) |
+| `mantle-007` | low · verified | struct storage packing — slots declared vs. optimal (measured gas) |
+| `mantle-008` | low · advisory | state variable read repeatedly inside a loop (cache the SLOAD) |
+| `mantle-009` | low · advisory | `public` function with reference-type args could be `external` |
+| `mantle-010` | info · advisory | loop counter increment not wrapped in `unchecked` |
+| `mantle-011` | info · verified | `require`/`revert` string longer than 32 bytes |
+| `mantle-012` | info · advisory | state variable set once → `constant` / `immutable` candidate |
+
+**Samples included:**
+- `sample/LaunchpadVault.sol` — security-heavy, an "L1 contract ported to Mantle
+  unchanged." Fires `mantle-001` through `mantle-007`, including **3 high-severity**
+  verified findings.
+- `sample/BatchDistributor.sol` — gas-focused. Fires `mantle-008` through
+  `mantle-012`.
+
+---
+
+## Proof-carrying findings: VERIFIED vs ADVISORY
+
+Every finding is exactly one of two kinds, and they are never blurred together.
+
+- **VERIFIED** — the pattern is deterministically present. The report gives the
+  exact line, the matched code, and a stated verification method. For the storage-
+  packing check it also carries a **measured before/after gas number** from
+  Hardhat. These are facts, not opinions.
+- **ADVISORY** — an honest heuristic (e.g. "this `public` function *could* be
+  `external` if it has no internal callers"). It is labeled as requiring human
+  review and is **never** presented as a confirmed vulnerability.
+
+This split is enforced end to end: the CLI report, the evidence packet
+(`findings.verified` / `findings.advisory` are separate arrays), and the web
+viewer all keep them apart. No LLM-invented finding ever enters the verified path.
+
+---
+
+## Measured gas, not estimates
+
+The gas savings in this repo are **real**, produced by `npm run gas`
+(`scripts/measure_gas.cjs` deploys Hardhat harnesses and records `gasUsed`):
+
+| Optimization | Before | After | Saved |
+|---|---:|---:|---:|
+| Storage packing (`Position` struct: 3 slots → 2 slots, first write) | 87,784 | 65,632 | **−22,152 gas** |
+| Loop (64 iterations: storage reads → cached memory + `unchecked` increment) | 198,169 | 180,718 | **−17,451 gas** |
+
+These numbers are written to `reports/gas.json` and attached to findings via the
+`gasEstimateKey` link, so the report says "save N slots" **and** "here is the
+measured cost of doing so." If `reports/gas.json` is absent the auditor still
+runs — it just omits the measured deltas.
+
+---
+
+## Tencent Hunyuan summary layer
+
+The DevKit produces a plain-language audit summary via Tencent Hunyuan — but it
+is a **summary layer, not the source of truth**.
+
+- **Default (offline / CI):** `deterministic_adapter` mode builds a structured,
+  reproducible summary from the findings with **no network call**. The tool runs
+  fully offline and in CI.
+- **Live:** set `HUNYUAN_API_KEY` and it calls the real Hunyuan
+  OpenAI-compatible endpoint (`hunyuan-lite`, region `ap-singapore`,
+  `temperature: 0`), recording the live invocation id. If the live call fails it
+  falls back to the deterministic summary and records the failure honestly
+  (`deterministic_adapter_after_live_error`).
+
+In both modes the summary's own `evidence_hash` is part of the sealed packet, and
+the packet explicitly states: **the verified findings and measured gas are the
+source of truth, not this text.** The summary explains the audit; it never
+decides it.
+
+---
+
+## On-chain proof on Mantle
+
+The sealing pipeline (`--seal`):
+
+1. Run the 12 checks and attach measured gas.
+2. Build the Tencent summary (deterministic or live).
+3. Redact secrets, then seal everything into an **evidence packet** whose
+   `packet_hash` is a canonical SHA-256 (sorted keys, ensure-ascii, no spaces —
+   byte-identical to Python's `json.dumps`).
+
+With `--publish`, that hash is written to **`MantleEvidenceRegistry.sol`** on
+Mantle Sepolia via `publishEvidence(...)`, emitting an `EvidencePublished` event
+with the `evidenceHash`, track, agent id, URI, and gate.
+
+**The viewer closes the loop.** Open `web/index.html`, load the packet, and the
+browser **recomputes the SHA-256 in-browser** (same canonical rules as the CLI)
+and lets you paste the on-chain `evidenceHash`. If they match, you get a green
+**MATCH — this report is exactly what was anchored on Mantle.** Tamper with one
+byte of the report and it goes red. That is the whole pitch in one screen: you
+don't trust the auditor, you verify it.
+
+- Mantle Sepolia explorer: https://explorer.sepolia.mantle.xyz
+- Mantle Sepolia faucet: https://faucet.sepolia.mantle.xyz
+- RPC: `https://rpc.sepolia.mantle.xyz` · chainId `5003` · native token **MNT**
+
+---
 
 ## Quick start
 
 ```bash
 npm install
-npm run demo                       # audits sample/LaunchpadVault.sol
-npx tsx src/cli.ts audit path/to/Contract.sol --out reports
-npx tsx src/cli.ts audit path/to/Contract.sol --json
+npm run gas          # measure real before/after gas → reports/gas.json
+npm run demo:seal    # audit sample/LaunchpadVault.sol, seal evidence packet → reports/
 ```
 
-Exit code is non-zero when verified high-severity findings exist — drop the
-included GitHub Action (`.github/workflows/audit.yml`) into any repo and PRs
-with regressions fail CI with a full report artifact.
+Then open `web/index.html` in a browser — it auto-loads
+`reports/LaunchpadVault.evidence.json`, shows the findings + measured gas + AI
+summary, and recomputes the hash so you can verify it.
 
-## Demo
+**Live + on-chain (optional):**
 
-`sample/LaunchpadVault.sol` is an L1 contract "ported to Mantle unchanged" —
-the auditor catches all seven classes including the MNT mispricing
-(`require(msg.value == 0.05 ether)` charges 0.05 *MNT*, not 0.05 ETH) and a
-struct that wastes storage slots.
+```bash
+cp .env.example .env
+# fill HUNYUAN_API_KEY (live AI summary) and MANTLE_PRIVATE_KEY
+# (a DEDICATED throwaway wallet funded from the faucet)
+npx tsx src/cli.ts audit sample/LaunchpadVault.sol --seal --publish
+```
+
+`--publish` deploys `MantleEvidenceRegistry` (or reuses
+`MANTLE_REGISTRY_ADDRESS`), publishes the packet hash, and prints the explorer
+tx + registry links. Paste the on-chain `evidenceHash` into the web viewer to see
+the MATCH.
+
+Other useful commands:
+
+```bash
+npx tsx src/cli.ts audit path/to/Contract.sol            # markdown report
+npx tsx src/cli.ts audit path/to/Contract.sol --json     # machine-readable
+npx tsx src/cli.ts audit path/to/Contract.sol --out reports   # write files
+```
+
+Requires Node 24 (TypeScript, ESM, run with `tsx`).
+
+---
+
+## GitHub Action (drop-in CI gate)
+
+`.github/workflows/audit.yml` audits every changed `.sol` file in a PR and
+**fails the build on any verified-high finding** (the CLI exits non-zero when a
+`verified` + `high` finding exists). Reports are uploaded as a CI artifact. Drop
+it into any Mantle repo and regressions can't merge silently.
+
+---
+
+## Claim-safe / non-claims
+
+The DevKit is deliberately conservative about what it asserts. `NON_CLAIMS` is
+**always embedded in every sealed packet** (and shown in the viewer):
+
+- This is an automated static + gas analysis, **NOT a substitute for a full
+  manual security audit**.
+- Advisory findings are heuristics that require human review; they are **not**
+  confirmed vulnerabilities.
+- Gas figures are measured on a Hardhat harness; real Mantle costs also include
+  the EigenDA data-fee component.
+- **Absence of findings does not imply the contract is safe.**
+
+No live trading. No formal-verification claims. No hallucinated CVEs. The AI
+summary is explicitly not the source of truth. What you get is honest,
+reproducible, and provable.
+
+---
+
+MIT licensed. Built for the Mantle ecosystem.
