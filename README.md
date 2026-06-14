@@ -3,8 +3,9 @@
 **An evidence layer for AI contract audits on Mantle.** Every finding is
 proof-carrying — either **VERIFIED** (deterministic, exact line, measured
 before/after gas) or **ADVISORY** (an honest heuristic) — sealed into a
-tamper-evident evidence packet whose SHA-256 is published on Mantle. Anyone can
-recompute the hash and match the on-chain `EvidencePublished` event.
+tamper-evident evidence packet whose SHA-256 can be published on Mantle. Anyone
+can recompute the hash locally and, after publish, match the on-chain
+`EvidencePublished` event.
 
 > Track 5 — AI DevTools (Tencent Cloud sponsor) · Mantle Turing Test Hackathon 2026
 
@@ -98,8 +99,9 @@ The gas savings in this repo are **real**, produced by `npm run gas`
 
 | Optimization | Before | After | Saved |
 |---|---:|---:|---:|
-| Storage packing (`Position` struct: 3 slots → 2 slots, first write) | 87,784 | 65,632 | **−22,152 gas** |
-| Loop (64 iterations: storage reads → cached memory + `unchecked` increment) | 198,169 | 180,718 | **−17,451 gas** |
+| Storage packing (`Position` struct: 3 slots -> 2 slots, first write) | 87,806 | 65,632 | **22,174 gas** |
+| Mantle ERC-8004 `ValidationStatus` (7 slots -> 5 slots, first write) | 176,814 | 132,584 | **44,230 gas** |
+| Loop (64 iterations: storage reads -> cached memory + `unchecked` increment) | 198,169 | 180,718 | **17,451 gas** |
 
 These numbers are written to `reports/gas.json` and attached to findings via the
 `gasEstimateKey` link, so the report says "save N slots" **and** "here is the
@@ -141,17 +143,21 @@ The sealing pipeline (`--seal`):
 
 With `--publish`, that hash is written to **`MantleEvidenceRegistry.sol`** on
 Mantle Sepolia via `publishEvidence(...)`, emitting an `EvidencePublished` event
-with the `evidenceHash`, track, agent id, URI, and gate.
+with the `evidenceHash`, track, agent id, URI, and gate. The current submission
+packet is sealed and publish-ready; the live Mantle Sepolia transaction is
+pending test MNT because the official faucet reported low reserves during final
+submission prep.
 
 **The viewer closes the loop.** Open `web/index.html`, load the packet, and the
 browser **recomputes the SHA-256 in-browser** (same canonical rules as the CLI)
-and lets you paste the on-chain `evidenceHash`. If they match, you get a green
-**MATCH — this report is exactly what was anchored on Mantle.** Tamper with one
-byte of the report and it goes red. That is the whole pitch in one screen: you
-don't trust the auditor, you verify it.
+and lets you paste either the sealed `packet_hash` for local verification or an
+on-chain `evidenceHash` after publish. If they match, you get a green **MATCH**.
+Tamper with one byte of the report and it goes red. That is the whole pitch in
+one screen: you don't trust the auditor, you verify it.
 
 - Mantle Sepolia explorer: https://explorer.sepolia.mantle.xyz
 - Mantle Sepolia faucet: https://faucet.sepolia.mantle.xyz
+- Final submission status: `docs/FINAL_SUBMISSION_NOTES.md`
 - RPC: `https://rpc.sepolia.mantle.xyz` · chainId `5003` · native token **MNT**
 
 ---
