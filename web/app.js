@@ -2,8 +2,8 @@
  * Evidence viewer. Loads a sealed evidence packet and renders the findings,
  * measured gas, and Tencent summary. The killer feature: it recomputes the
  * packet hash in-browser (same canonical SHA-256 as the CLI) and lets the user
- * compare it against the on-chain EvidencePublished hash — proving the report
- * was not altered after it was anchored on Mantle.
+ * compare it against a reference hash (local packet_hash or, after publish,
+ * an on-chain EvidencePublished hash), proving the report was not altered.
  */
 
 // --- canonical JSON + sha256, identical rules to src/canonical.ts ---
@@ -64,10 +64,10 @@ function render(packet, onchainHash) {
     ? (onchainHash.replace(/^0x/, "").toLowerCase() === localHash.toLowerCase() ? "ok" : "bad")
     : "";
   const verifyMsg = !onchainHash
-    ? "Paste the on-chain evidenceHash (from the EvidencePublished event) to verify."
+    ? "Paste the sealed packet_hash or an EvidencePublished evidenceHash to verify."
     : verifyState === "ok"
-      ? "MATCH — this report is exactly what was anchored on Mantle."
-      : "MISMATCH — the packet differs from the on-chain hash.";
+      ? "MATCH - the packet exactly matches the provided reference hash."
+      : "MISMATCH - the packet differs from the provided reference hash.";
 
   app.innerHTML = `
     <div class="row">
@@ -78,9 +78,9 @@ function render(packet, onchainHash) {
     </div>
 
     <div class="panel">
-      <h2>On-chain proof</h2>
+      <h2>Hash verification</h2>
       <div>Packet hash (recomputed in-browser): <span class="hash mono" id="local"></span></div>
-      <div style="margin-top:8px">On-chain evidenceHash:
+      <div style="margin-top:8px">Reference hash:
         <input id="onchain" class="mono" style="width:60%;background:#0b0e14;color:#5eead4;border:1px solid #232a39;border-radius:6px;padding:4px 8px" placeholder="0x…" value="${onchainHash || ""}"/>
       </div>
       <div class="verify ${verifyState}" style="margin-top:10px"><span class="dot"></span><span id="vmsg">${verifyMsg}</span></div>
@@ -130,10 +130,10 @@ function render(packet, onchainHash) {
   const txlink = document.getElementById("txlink");
   const update = () => {
     const v = onchainInput.value.trim().replace(/^0x/, "").toLowerCase();
-    if (!v) { verifyDiv.className = "verify"; vmsg.textContent = "Paste the on-chain evidenceHash to verify."; txlink.innerHTML = ""; return; }
+    if (!v) { verifyDiv.className = "verify"; vmsg.textContent = "Paste the sealed packet_hash or an EvidencePublished evidenceHash to verify."; txlink.innerHTML = ""; return; }
     const ok = v === localHash.toLowerCase();
     verifyDiv.className = "verify " + (ok ? "ok" : "bad");
-    vmsg.textContent = ok ? "MATCH — this report is exactly what was anchored on Mantle." : "MISMATCH — the packet differs from the on-chain hash.";
+    vmsg.textContent = ok ? "MATCH - the packet exactly matches the provided reference hash." : "MISMATCH - the packet differs from the provided reference hash.";
   };
   onchainInput.addEventListener("input", update);
 
